@@ -8,7 +8,7 @@ icon: icon.svg
 requires: [python3]
 
 commands:
-  - {name: mcp, usage: "Add Lumberjack's MCP server to the global settings of the agents you pick", run: bin/mcp}
+  - {name: mcp, usage: "Show how to add Lumberjack's MCP server to the agents you pick", run: bin/mcp}
   - {name: connect, usage: "Send this site's errors and telemetry to the lerd Lumberjack, with its own project and token", run: bin/connect}
 
 mcp:

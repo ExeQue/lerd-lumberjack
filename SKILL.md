@@ -21,7 +21,7 @@ moves it to the lerd one, so ask the user before calling it on such a site.
 
 ## Read what it collected
 
-The `lerd-lumberjack` MCP server, which `lerd lumberjack:mcp` adds to the user's agents, reads
+The `lerd-lumberjack` MCP server, which the user adds to their agents with what `lerd lumberjack:mcp` prints, reads
 issues, traces, logs and health checks in every project. A server named `lumberjack` is a real
 Lumberjack, not this one.
 

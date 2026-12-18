@@ -55,9 +55,10 @@ how to use it, once you run `lerd mcp:inject`.
 lerd lumberjack:mcp
 ```
 
-asks which agents to set up, among Claude Code, Codex, Cursor and VS Code, and adds Lumberjack's MCP
-server to their global settings as `lerd-lumberjack`, so a real Lumberjack named `lumberjack` can sit
-beside it. Its token reaches every project in this Lumberjack. Restart the agents afterwards.
+asks which agents you use, among Claude Code, Codex, Cursor and VS Code, and prints for each the
+command to run or the snippet for its global settings. It changes no agent's settings itself. The
+server is named `lerd-lumberjack`, so a real Lumberjack named `lumberjack` can sit beside it. Its token
+reaches every project in this Lumberjack. Restart the agents afterwards.
 
 ## Notifications
 
