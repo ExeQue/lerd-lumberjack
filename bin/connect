@@ -47,7 +47,7 @@ try:
     # lerd env sees the URL, starts the service when it is stopped, and keeps the URL in step.
     env.write_text(set_keys(original, {"LUMBERJACK_URL": URL}))
     run(lerd, "env")
-    keys = json.loads(run("podman", "exec", "lerd-lumberjack", "su-exec", "www-data", "php", "/lerd/setup.php", site))
+    keys = json.loads(run(lerd, "service", "exec", "lumberjack", "--user", "www-data", "--", "php", "/lerd/setup.php", site))
     env.write_text(set_keys(env.read_text(), keys))
 except (RuntimeError, ValueError) as e:
     env.write_text(original)  # Leave the site as it was.

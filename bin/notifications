@@ -12,12 +12,21 @@ marker = Path(os.environ["LERD_PLUGIN_DATA"]) / "notifications-since"
 since = marker.read_text().strip() if marker.exists() else ""
 
 run = subprocess.run(
-    ["podman", "exec", "lerd-lumberjack", "su-exec", "www-data", "php", "/lerd/notifications.php", *([since] if since else [])],
+    [os.environ["LERD_BIN"], "service", "exec", "lumberjack", "--user", "www-data", "--",
+     "php", "/lerd/notifications.php", *([since] if since else [])],
     capture_output=True, text=True,
 )
 if run.returncode != 0:
     sys.exit(0)  # Lumberjack is not running: nothing to show.
 answer = json.loads(run.stdout)
+if not answer.get("admin"):
+    # The start hook has 30 seconds, and a first start migrates for longer than that,
+    # so the administrator, team and MCP token are made here once Lumberjack answers.
+    subprocess.run(
+        [os.environ["LERD_BIN"], "service", "exec", "lumberjack", "--user", "www-data", "--",
+         "php", "/lerd/setup.php"],
+        capture_output=True,
+    )
 if not since:
     marker.write_text(answer["now"])  # The first run starts from now, not the backlog.
     sys.exit(0)

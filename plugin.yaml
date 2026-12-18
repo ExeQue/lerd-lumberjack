@@ -1,6 +1,8 @@
 api_version: 1
 name: lumberjack
-lerd: ">=1.38"
+# 2.1 brings what the plugin relies on: marks and domains from plugin presets,
+# lerd service exec, and the WebSocket upgrade on service domains.
+lerd: ">=2.1"
 version: 0.1.0
 description: Lumberjack as a lerd service - errors, logs, performance and health checks for your sites, on lerd's Postgres and Redis
 docs: DOCS.md

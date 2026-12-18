@@ -22,7 +22,6 @@ as lerd notifications. [DOCS.md](DOCS.md) has the rest.
 | `lumberjack` | `ghcr.io/exeque/lumberjack:0.17` | [ExeQue/lumberjack](https://github.com/ExeQue/lumberjack) |
 
 It uses lerd's own `postgres`, `redis` and `mailpit` services and pulls no other image.
-The plugin's scripts need `python3`.
 
 ## What it adds to lerd
 
@@ -37,15 +36,17 @@ The plugin's scripts need `python3`.
 
 ## What it reads and changes
 
-- **The Lumberjack service.** It runs commands inside the `lerd-lumberjack` container: on start, to
-  make the administrator, team and MCP token; on `connect`, to make the site's project; every minute,
-  to read new notifications. Its database lives on lerd's Postgres as `lerd_lumberjack`.
+- **The Lumberjack service.** It runs commands in its container with `lerd service exec`: on start,
+  to make the administrator, team and MCP token (the notifications schedule finishes this when a first
+  start migrates for longer than the hook may run); on `connect`, to make the site's project; every
+  minute, to read new notifications. Its database lives on lerd's Postgres as `lerd_lumberjack`.
 - **A site's `.env`**, only when you run `lerd lumberjack:connect` (or an agent calls
   `lumberjack_connect`) for that site: it sets `LUMBERJACK_URL`, `LUMBERJACK_TOKEN` and
   `LUMBERJACK_PUBLIC_KEY`, then runs `lerd env`. It reads the `.env` back to show those three values,
   and puts it back as it was if anything fails.
-- **lerd**, through its CLI and its API with the token lerd gives the plugin: the service's domain,
-  and the notifications it sends.
+- **lerd**, only through its CLI and its API with the token lerd gives the plugin: `lerd env`,
+  `lerd service exec` and the notifications it sends. lerd itself serves the service on its domain and
+  draws its icon, from the plugin's `services/` folder.
 - **Its data folder**, where it keeps when it last read Lumberjack's notifications.
 
 `lerd lumberjack:mcp` only prints; it changes nothing.
@@ -56,17 +57,20 @@ Nothing leaves your machine. The plugin talks only to lerd's API on `127.0.0.1` 
 Lumberjack service, at `https://lerd-lumberjack.test` and `http://localhost:8090`. Pulling the image
 reaches `ghcr.io` once, through lerd.
 
-## Workarounds until lerd catches up
+## Requirements
 
-lerd 2.0 lacks a few things this plugin needs, so the `service.started` hook works around them. Each
-goes away once lerd has it:
+lerd 2.1 or later, which brings four changes this plugin relies on:
 
-- it copies the service's icon into lerd's preset cache, since lerd reads no icon from a plugin;
-- it gives the service its domain with `lerd service domain`, since lerd adopts a preset's domain only
-  for its own services;
-- it adds the WebSocket upgrade to the domain's nginx config and reloads nginx
-  ([lerd-env/lerd#3121](https://github.com/lerd-env/lerd/pull/3121));
-- it reaches the container with `podman exec`, since lerd has no way to run a command in a service.
+- [lerd-env/lerd#3121](https://github.com/lerd-env/lerd/pull/3121): service domains pass the WebSocket
+  upgrade, so Lumberjack's live updates work on `https://lerd-lumberjack.test`;
+- [lerd-env/lerd#3126](https://github.com/lerd-env/lerd/pull/3126): lerd draws a plugin service's own
+  icon from `services/<name>.svg`;
+- [lerd-env/lerd#3127](https://github.com/lerd-env/lerd/pull/3127): lerd serves a plugin service on the
+  domain its preset declares;
+- [lerd-env/lerd#3128](https://github.com/lerd-env/lerd/pull/3128): `lerd service exec`, which the
+  plugin uses to reach its own service.
+
+The scripts need `python3`.
 
 ## License
 

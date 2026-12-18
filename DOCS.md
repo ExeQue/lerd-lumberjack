@@ -13,10 +13,10 @@ It runs on lerd's Postgres and Redis, which start with it, and sends its mail to
 
 ## Set up for you
 
-Every start makes sure of these, so there is no setup page to go through:
+Every start makes sure of these, so there is no setup page or first-login tour to go through:
 
-- Lumberjack is served on <https://lerd-lumberjack.test>. Lumberjack's links and lerd's dashboard
-  use that name, so keep it.
+- lerd serves Lumberjack on <https://lerd-lumberjack.test>, WebSockets included. Lumberjack's links
+  and lerd's dashboard use that name, so keep it.
 - An administrator, `admin@lerd.test` with the password `lerd`, owns the team `lerd`.
 - Its icon in lerd's sidebar opens Lumberjack inside lerd's dashboard, already signed in.
 
@@ -64,7 +64,8 @@ reaches every project in this Lumberjack. Restart the agents afterwards.
 
 What reaches the administrator's notification center in Lumberjack, such as alerts and new issues,
 also shows as a lerd notification, within a minute. lerd asks you to allow it when the plugin is
-installed:
+installed. The same schedule finishes Lumberjack's setup when its first start migrates for longer than
+the start hook may run, so allow it:
 
 ```bash
 lerd plugin notifications lumberjack on
@@ -82,7 +83,7 @@ your machine reaches. Never copy these values to a real server.
 | | |
 |---|---|
 | Address | <https://lerd-lumberjack.test>, or <http://localhost:8090> |
-| Live updates | WebSockets on the same address; the plugin adds the upgrade lerd 2.0 leaves out of the domain's nginx config |
+| Live updates | WebSockets on the same address |
 | Database | `lerd_lumberjack` on lerd's Postgres, made on first start |
 | Redis | databases 14 and 15 on lerd's Redis |
 | Mail | lerd's Mailpit |
@@ -90,3 +91,5 @@ your machine reaches. Never copy these values to a real server.
 
 Remove the service with `lerd service remove lumberjack`. Add `--purge` to also remove its files;
 the database stays on Postgres until you drop it.
+
+It needs lerd 2.1 or later.

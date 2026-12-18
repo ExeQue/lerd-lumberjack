@@ -16,7 +16,7 @@ environment:
   APP_KEY: base64:XbrcWRLEhdyTorCwnCrpd6s6uBG1tPTwJTnWCUrV5fQ=
   LUMBERJACK_SETUP_TOKEN: lerd
   # Given here rather than derived by the entrypoint, so the setup lerd runs with
-  # podman exec can broadcast too.
+  # lerd service exec can broadcast too.
   REVERB_APP_KEY: lerd
   REVERB_APP_SECRET: lerd
   # The migration creates this database on first start.
@@ -114,7 +114,7 @@ files:
               'title' => (string) ($n->data['title'] ?? 'Lumberjack'),
               'body' => (string) ($n->data['body'] ?? ''),
           ]);
-      echo json_encode(['now' => now()->toIso8601String(), 'notifications' => $rows]);
+      echo json_encode(['now' => now()->toIso8601String(), 'admin' => $user !== null, 'notifications' => $rows]);
   - target: /lerd/setup.php
     content: |
       <?php
@@ -126,6 +126,8 @@ files:
 
       $user = App\Models\User::where('email', 'admin@lerd.test')->first()
           ?? app(App\Domains\Teams\Actions\CreateUserAction::class)->execute('lerd', 'admin@lerd.test', 'lerd', admin: true);
+      // No first-login tour: lerd's dashboard opens straight on the projects.
+      $user->onboarded_at ?? $user->forceFill(['onboarded_at' => now()])->save();
       $team = $user->teams()->where('name', 'lerd')->first()
           ?? app(App\Domains\Teams\Actions\CreateTeamAction::class)->execute($user, 'lerd');
 
@@ -161,5 +163,5 @@ env_detect:
   # Only sites aimed at this Lumberjack: one sending to a real Lumberjack keeps it.
   value_prefix: https://lerd-lumberjack.test
 # Served on https://lerd-lumberjack.test, so sites and the browser reach it by
-# one name. Pick another with: lerd service domain lumberjack <name>
+# one name. APP_URL and the dashboard use it too, so keep it.
 domain: lerd-lumberjack
