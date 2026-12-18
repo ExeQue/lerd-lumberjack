@@ -1,0 +1,35 @@
+#!/bin/sh
+# Sets Lumberjack up when it starts: its domain, which lerd only gives its built-in
+# services, and the administrator and team, so no one has to go through /setup.
+set -eu
+[ "${LERD_SERVICE:-}" = lumberjack ] || exit 0
+
+# lerd 2.0 draws a service's own mark only from its store cache, not from a
+# plugin, so the mark goes there; lerd fetches nothing over it for a name the
+# store does not publish.
+icons="${XDG_DATA_HOME:-$HOME/.local/share}/lerd/service-presets"
+mkdir -p "$icons"
+cp "$LERD_PLUGIN_DIR/services/lumberjack.svg" "$icons/lumberjack.svg"
+
+# APP_URL and the dashboard name this domain, so Lumberjack needs it.
+if "$LERD_BIN" service domain lumberjack | grep -q 'has no domain'; then
+    "$LERD_BIN" service domain lumberjack lerd-lumberjack
+fi
+
+# lerd 2.0's vhost for a service domain passes no WebSocket upgrade, so live updates
+# (Reverb, on /app/*) would fail. Add it until lerd does; lerd rewrites the file on
+# its own reconciles, and the next start of the service adds it again.
+vhost="${XDG_DATA_HOME:-$HOME/.local/share}/lerd/nginx/conf.d/lerd-lumberjack.test.conf"
+if [ -f "$vhost" ] && ! grep -q 'Upgrade $http_upgrade' "$vhost"; then
+    sed 's|^\( *\)proxy_http_version 1.1;|&\
+\1proxy_set_header Upgrade $http_upgrade;\
+\1proxy_set_header Connection $http_connection;|' "$vhost" > "$vhost.tmp" && mv "$vhost.tmp" "$vhost"
+    podman exec lerd-nginx nginx -s reload
+fi
+
+# Migrations run while the container starts; wait for them, within the hook's 30 seconds.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    podman exec lerd-lumberjack su-exec www-data php /lerd/setup.php 2>/dev/null && exit 0
+    sleep 2
+done
+echo "Lumberjack did not answer yet; the administrator is made on the next start or lerd env." >&2

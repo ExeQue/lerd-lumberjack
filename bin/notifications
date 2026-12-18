@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Shows what lands in Lumberjack's notification center as lerd notifications."""
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+marker = Path(os.environ["LERD_PLUGIN_DATA"]) / "notifications-since"
+since = marker.read_text().strip() if marker.exists() else ""
+
+run = subprocess.run(
+    ["podman", "exec", "lerd-lumberjack", "su-exec", "www-data", "php", "/lerd/notifications.php", *([since] if since else [])],
+    capture_output=True, text=True,
+)
+if run.returncode != 0:
+    sys.exit(0)  # Lumberjack is not running: nothing to show.
+answer = json.loads(run.stdout)
+if not since:
+    marker.write_text(answer["now"])  # The first run starts from now, not the backlog.
+    sys.exit(0)
+
+notes = answer["notifications"]
+# lerd takes ten a minute from a plugin; the rest go into one summary.
+shown, rest = (notes, []) if len(notes) <= 10 else (notes[:9], notes[9:])
+if rest:
+    shown.append({"at": rest[-1]["at"], "title": f"{len(rest)} more in Lumberjack", "body": ""})
+
+for note in shown:
+    payload = {"title": note["title"][:100], "url": "#service/lumberjack"}
+    if note["body"]:
+        payload["body"] = note["body"][:300]
+    request = urllib.request.Request(
+        os.environ["LERD_API_URL"] + "/api/notifications/plugin",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "X-Lerd-Plugin-Token": os.environ["LERD_API_TOKEN"]},
+    )
+    try:
+        urllib.request.urlopen(request, timeout=10)
+    except urllib.error.HTTPError as e:
+        if e.code == 403:
+            break  # The user switched notifications off for this plugin.
+        print(f"lerd refused a notification: {e.code}", file=sys.stderr)
+    marker.write_text(note["at"])

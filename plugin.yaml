@@ -1,0 +1,27 @@
+api_version: 1
+name: lumberjack
+lerd: ">=1.38"
+version: 0.1.0
+description: Lumberjack as a lerd service - errors, logs, performance and health checks for your sites, on lerd's Postgres and Redis
+docs: DOCS.md
+icon: icon.svg
+requires: [python3]
+
+commands:
+  - {name: mcp, usage: "Add Lumberjack's MCP server to the global settings of the agents you pick", run: bin/mcp}
+  - {name: connect, usage: "Send this site's errors and telemetry to the lerd Lumberjack, with its own project and token", run: bin/connect}
+
+mcp:
+  skill: SKILL.md
+  tools:
+    - name: connect
+      description: "Connects a site to the lerd Lumberjack: makes a Lumberjack project named after the site, writes LUMBERJACK_URL, LUMBERJACK_TOKEN and LUMBERJACK_PUBLIC_KEY into its .env and runs lerd env. Returns the three values. A site whose LUMBERJACK_URL points at another Lumberjack is moved to this one, so ask first."
+      input_schema: {type: object, required: [site], properties: {site: {type: string, description: Site name}}}
+      run: bin/connect
+
+notifications: true
+schedules:
+  - {name: notifications, every: 1m, run: bin/notifications}
+
+hooks:
+  service.started: bin/on-service-started

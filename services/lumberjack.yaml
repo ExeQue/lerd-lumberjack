@@ -1,0 +1,165 @@
+name: lumberjack
+label: Lumberjack
+image: ghcr.io/exeque/lumberjack:0.17
+description: 'Lumberjack error tracking, logs and performance, backed by the lerd Postgres
+  and Redis services (login: admin@lerd.test / lerd)'
+ports:
+  - 8090:8080
+data_dir: /app/storage
+environment:
+  APP_URL: https://lerd-lumberjack.test
+  # lerd's nginx sits in front of the domain and says it was https.
+  TRUSTED_PROXIES: '*'
+  # Framed by lerd's dashboard on another site, a Lax session cookie is withheld
+  # and every form fails its CSRF check.
+  SESSION_SAME_SITE: none
+  APP_KEY: base64:XbrcWRLEhdyTorCwnCrpd6s6uBG1tPTwJTnWCUrV5fQ=
+  LUMBERJACK_SETUP_TOKEN: lerd
+  # Given here rather than derived by the entrypoint, so the setup lerd runs with
+  # podman exec can broadcast too.
+  REVERB_APP_KEY: lerd
+  REVERB_APP_SECRET: lerd
+  # The migration creates this database on first start.
+  DB_HOST: lerd-postgres
+  DB_DATABASE: lerd_lumberjack
+  DB_USERNAME: postgres
+  DB_PASSWORD: lerd
+  # Own Redis databases, so queues, cache and sessions never mix with a site's.
+  REDIS_HOST: lerd-redis
+  REDIS_DB: '14'
+  REDIS_CACHE_DB: '15'
+  MAIL_MAILER: smtp
+  MAIL_HOST: lerd-mailpit
+  MAIL_PORT: '1025'
+  MAIL_FROM_ADDRESS: lumberjack@lerd.localhost
+  # Every site it watches is on a private address.
+  LUMBERJACK_HEALTH_ALLOW_PRIVATE: 'true'
+  LUMBERJACK_DATA_SOURCES_ALLOW_PRIVATE: 'true'
+  ALERTS_WEBHOOKS_ALLOW_PRIVATE: 'true'
+  HORIZON_INGEST_PROCESSES: '1'
+  HORIZON_BACKGROUND_PROCESSES: '1'
+  HORIZON_PULL_PROCESSES: '1'
+depends_on:
+  - postgres
+  - redis
+stop_timeout: 30
+# Signs in as lerd's administrator, then opens Lumberjack.
+dashboard: https://lerd-lumberjack.test/lerd-login.html
+category: other
+icon: document
+color: '#F0A93B'
+files:
+  # The image's own, but letting lerd's dashboard frame it.
+  - target: /etc/frankenphp/Caddyfile
+    content: |
+      {
+      	auto_https off
+      	admin off
+      	frankenphp
+      }
+
+      :8080 {
+      	root * /app/public
+      	encode zstd br gzip
+
+      	header ?X-Content-Type-Options nosniff
+      	header ?Referrer-Policy strict-origin-when-cross-origin
+      	header {
+      		defer
+      		-X-Frame-Options
+      		Content-Security-Policy "frame-ancestors 'self' http://localhost:7073 http://127.0.0.1:7073 https://lerd.test http://lerd.test http://lerd.localhost"
+      	}
+
+      	@reverb path /app/*
+      	reverse_proxy @reverb 127.0.0.1:8081
+
+      	php_server
+      }
+  # lerd's dashboard opens Lumberjack here, so no one types a password: it signs in
+  # through Lumberjack's own login form. Anyone who reaches this Lumberjack is signed
+  # in, which is why it only ever runs in lerd.
+  - target: /app/public/lerd-login.html
+    content: |
+      <!doctype html>
+      <meta charset="utf-8">
+      <title>Lumberjack</title>
+      <script>
+        (async () => {
+          await fetch('/login', {credentials: 'same-origin'});
+          const xsrf = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='));
+          await fetch('/login', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'X-XSRF-TOKEN': decodeURIComponent((xsrf || '').slice(11)), Accept: 'text/html'},
+            body: new URLSearchParams({email: 'admin@lerd.test', password: 'lerd', remember: 'on'}),
+          });
+          location.replace('/');
+        })();
+      </script>
+  # The plugin's schedule reads what Lumberjack put in lerd's administrator's
+  # notification center after the given moment, to show it as lerd notifications.
+  - target: /lerd/notifications.php
+    content: |
+      <?php
+      require '/app/vendor/autoload.php';
+      $app = require '/app/bootstrap/app.php';
+      $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+      $user = App\Models\User::where('email', 'admin@lerd.test')->first();
+      $rows = $user === null ? [] : $user->notifications()
+          ->where('created_at', '>', $argv[1] ?? now()->toIso8601String())
+          ->oldest()->limit(50)->get()
+          ->map(fn ($n) => [
+              'at' => $n->created_at->toIso8601String(),
+              'title' => (string) ($n->data['title'] ?? 'Lumberjack'),
+              'body' => (string) ($n->data['body'] ?? ''),
+          ]);
+      echo json_encode(['now' => now()->toIso8601String(), 'notifications' => $rows]);
+  - target: /lerd/setup.php
+    content: |
+      <?php
+      // Makes the lerd administrator and team, and given a site, that site's project with
+      // the token and public key lerd writes into the site's .env. Safe to run again.
+      require '/app/vendor/autoload.php';
+      $app = require '/app/bootstrap/app.php';
+      $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+      $user = App\Models\User::where('email', 'admin@lerd.test')->first()
+          ?? app(App\Domains\Teams\Actions\CreateUserAction::class)->execute('lerd', 'admin@lerd.test', 'lerd', admin: true);
+      $team = $user->teams()->where('name', 'lerd')->first()
+          ?? app(App\Domains\Teams\Actions\CreateTeamAction::class)->execute($user, 'lerd');
+
+      // The MCP token `lerd lumberjack:mcp` gives agents: everything, in every project.
+      $mcp = $team->mcpTokens()->where('name', 'lerd')->first()
+          ?? app(App\Domains\Mcp\Actions\CreateMcpTokenAction::class)->execute(
+              $team, $user, 'lerd', true, [],
+              App\Domains\Mcp\Data\McpPermissions::everywhere(App\Domains\Mcp\Enums\McpLevel::Manage), null,
+          )['token'];
+      $mcp->forceFill(['token_hash' => App\Domains\Mcp\Models\McpToken::hash('lj_mcp_lerd')])->save();
+
+      $site = $argv[1] ?? '';
+      if ($site === '') {
+          return;
+      }
+      $project = $team->projects()->where('name', $site)->first()
+          ?? app(App\Domains\Projects\Actions\CreateProjectAction::class)->execute($team, $site)['project'];
+      $token = 'lj_srv_lerd_'.$site;
+      $project->forceFill([
+          'token_hash' => App\Domains\Projects\Support\ProjectKeys::hash($token),
+          'token_last_four' => substr($token, -4),
+          'public_key' => 'pk_lerd_'.$site,
+      ])->save();
+      // Fixed per site, so the same site always gets the same values. Fine for a
+      // Lumberjack only this machine reaches; never copy them to a real server.
+      echo json_encode(['LUMBERJACK_TOKEN' => $token, 'LUMBERJACK_PUBLIC_KEY' => 'pk_lerd_'.$site]);
+# lerd lumberjack:connect writes the site's token and public key itself, named
+# after the site: lerd's {{site}} is the site's database, a file path on SQLite.
+env_vars:
+  - LUMBERJACK_URL=http://lerd-lumberjack:8080
+env_detect:
+  key: LUMBERJACK_URL
+  # Only sites aimed at this Lumberjack: one sending to a real Lumberjack keeps it.
+  value_prefix: https://lerd-lumberjack.test
+# Served on https://lerd-lumberjack.test, so sites and the browser reach it by
+# one name. Pick another with: lerd service domain lumberjack <name>
+domain: lerd-lumberjack
